@@ -46,6 +46,7 @@ build: fetch-scenario
 # Same images as `build` minus notebooks, which the e2e does not run.
 build-e2e: fetch-scenario
 	docker build -f containers/init_script/Dockerfile -t pyronear/pyro-api-init:latest containers/init_script/
+	$(MAKE) fetch-scenario SCENARIO=smoke-then-clear
 	docker build --build-context scenarios=data/scenarios -f containers/fake_camera/Dockerfile -t pyronear/fake-camera:latest containers/fake_camera/
 
 # -------------------------------------------------------------------

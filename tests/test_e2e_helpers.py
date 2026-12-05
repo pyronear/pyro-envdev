@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import http.server
 import threading
+from datetime import datetime
 
 import pytest
 
 from tests.e2e.conftest import _new_session
-from tests.e2e.helpers import WaitError, wait_until
+from tests.e2e.helpers import WaitError, engine_liveness_problems, wait_until
 
 
 def test_wait_until_returns_first_truthy_value():
@@ -78,3 +79,60 @@ def test_session_get_survives_a_dropped_connection():
     finally:
         server.shutdown()
         server.server_close()
+
+
+NOW = datetime(2026, 12, 5, 10, 0, 0)
+
+
+def _cam(
+    name, last_image="http://x/img.jpg", last_active_at="2026-12-05T09:59:30.123456"
+):
+    return {"name": name, "last_image": last_image, "last_active_at": last_active_at}
+
+
+def test_engine_liveness_all_good():
+    cams = [
+        _cam("croix-augas-01"),
+        _cam("nemours-02", last_active_at="2026-12-05T09:58:00"),
+    ]
+    assert (
+        engine_liveness_problems(cams, ["croix-augas-01", "nemours-02"], NOW, 180) == []
+    )
+
+
+def test_engine_liveness_camera_missing():
+    problems = engine_liveness_problems(
+        [_cam("croix-augas-01")], ["croix-augas-01", "nemours-02"], NOW, 180
+    )
+    assert len(problems) == 1 and "nemours-02" in problems[0]
+
+
+def test_engine_liveness_last_image_null():
+    problems = engine_liveness_problems(
+        [_cam("croix-augas-01", last_image=None)], ["croix-augas-01"], NOW, 180
+    )
+    assert len(problems) == 1
+    assert (
+        "croix-augas-01" in problems[0]
+        and "last_image" in problems[0]
+        and "None" in problems[0]
+    )
+
+
+def test_engine_liveness_last_active_at_null():
+    problems = engine_liveness_problems(
+        [_cam("nemours-02", last_active_at=None)], ["nemours-02"], NOW, 180
+    )
+    assert len(problems) == 1
+    assert "nemours-02" in problems[0] and "last_active_at" in problems[0]
+
+
+def test_engine_liveness_last_active_at_too_old():
+    problems = engine_liveness_problems(
+        [_cam("nemours-02", last_active_at="2026-12-05T09:50:00")],
+        ["nemours-02"],
+        NOW,
+        180,
+    )
+    assert len(problems) == 1
+    assert "nemours-02" in problems[0] and "600 s old" in problems[0]

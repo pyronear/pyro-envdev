@@ -15,7 +15,7 @@ import urllib3
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from tests.e2e.helpers import wait_until
+from tests.e2e.helpers import engine_liveness_problems, wait_until
 from tests.scenario import SCENARIOS_DIR, ScenarioError, load_scenario
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +33,8 @@ FIRST_ALERT_TIMEOUT = float(os.environ.get("E2E_FIRST_ALERT_TIMEOUT", 600))
 # Measured settle after the cameras finish: 0 s.
 SETTLE_WINDOW = float(os.environ.get("E2E_SETTLE_WINDOW", 60))
 POLL_INTERVAL = float(os.environ.get("E2E_POLL_INTERVAL", 5))
+# 3 times the engine's 60 s ping to the API.
+ENGINE_HEARTBEAT_MAX_AGE = float(os.environ.get("E2E_ENGINE_HEARTBEAT_MAX_AGE", 180))
 TIMEOUT_MARGIN = 300
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -226,4 +228,24 @@ def settled_alerts(scenario, api, diagnose):
         diagnose,
     )
     time.sleep(SETTLE_WINDOW)
+
+    # A scenario that expects no alert also passes when the engine crashed: check it still pings the API and uploaded a frame.
+    problems = []
+
+    def engine_alive():
+        r = api.get(f"{API_URL}/api/v1/cameras/", timeout=30)
+        r.raise_for_status()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        problems[:] = engine_liveness_problems(
+            r.json(), scenario.cameras, now, ENGINE_HEARTBEAT_MAX_AGE
+        )
+        return not problems
+
+    wait_until(
+        engine_alive,
+        ENGINE_HEARTBEAT_MAX_AGE,
+        POLL_INTERVAL,
+        "the engine to be alive in GET /cameras/ (last_image set, recent last_active_at)",
+        lambda: "engine liveness problems:\n" + "\n".join(f"  {p}" for p in problems),
+    )
     return _all_alerts(api)

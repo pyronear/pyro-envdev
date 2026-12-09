@@ -34,11 +34,17 @@ NO_PAN_OPS = {"ToPos", "Stop", "ZoomInc", "ZoomDec", "FocusInc", "FocusDec"}
 
 CAM_USER = os.environ.get("CAM_USER", "")
 CAM_PWD = os.environ.get("CAM_PWD", "")
+# Replay the scenario from the start once the last frame is reached.
+LOOP = os.environ.get("LOOP", "false").lower() in ("1", "true", "yes")
 
 
-def frame_index(visits, n_frames):
-    """Frame served on the `visits`-th visit of a preset (1 = first), last one held."""
-    return min(n_frames - 1, max(0, visits - 1))
+def frame_index(visits, n_frames, loop=False):
+    """Frame served on the `visits`-th visit of a preset (1 = first).
+
+    The last frame is held, or the scenario starts again with `loop`.
+    """
+    index = max(0, visits - 1)
+    return index % n_frames if loop else min(n_frames - 1, index)
 
 
 def reply(cmd, value=None, error=None):
@@ -92,7 +98,7 @@ class Camera:
         return self.preset_frames.get(preset, self.frames)
 
     def _frame(self, preset):
-        return frame_index(self.visits.get(preset, 0), len(self._frames(preset)))
+        return frame_index(self.visits.get(preset, 0), len(self._frames(preset)), LOOP)
 
     def _on_last_frame(self, preset):
         return self.visits.get(preset, 0) >= len(self._frames(preset))
@@ -113,7 +119,8 @@ class Camera:
                 "azimuth": self.azimuths.get(self.preset),
                 "frame": self._frame(self.preset),
                 "frames": len(self._frames(self.preset)),
-                "finished": self._finished(),
+                "loop": LOOP,
+                "finished": not LOOP and self._finished(),
                 "presets": {
                     str(p): {
                         "visits": self.visits.get(p, 0),
@@ -263,12 +270,14 @@ def main():
     httpd = ThreadingHTTPServer(("", port), Handler)
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     logging.info(
-        "fake camera %s plays scenario %s: "
-        "one frame per preset visit, frames per preset %s, port %d",
+        "fake camera %s plays scenario %s%s: "
+        "one frame per preset visit, frames per preset %s, presets %s, port %d",
         camera.name,
         scenario,
+        " in a loop" if LOOP else "",
         {p: len(f) for p, f in sorted(camera.preset_frames.items())}
         or len(camera.frames),
+        sorted(camera.enabled),
         port,
     )
     httpd.serve_forever()

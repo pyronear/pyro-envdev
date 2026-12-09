@@ -142,7 +142,7 @@ make restart-engine                          # replay the scenario from the star
 
 Scenarios:
 
-* `smoke-then-clear` (default): real wildfire seen by both cameras, 40 frames of smoke then a clear view
+* `smoke-then-clear` (default): real wildfire seen by both cameras, 40 frames of smoke then 8 clear frames
 * `never-smoke`: both cameras hold a clear view
 * `smoke-one-camera`: smoke on preset 3 of `croix-augas-01` only, every other pose clear (one alert expected)
 * `false-positive`: false positives from the pyro-dataset val set, YOLO fires but the temporal model rejects them (no alert expected with temporal validation)
@@ -193,6 +193,28 @@ python scripts/make_scenario.py data/scenarios/<name>/croix-augas-01 \
 Then zip the images (`cd data/scenarios && zip -r <name>.zip <name> -x '*/scenario.json'`)
 and attach the zip to the `scenarios` release. `scenario.json` itself is committed.
 
+### Fake alerts on a remote API (preprod)
+
+The fake cameras can play as cameras of a remote alert API, so the real engine sends
+alerts there. `data/credentials-preprod.template.json` describes them: on preprod,
+organization `fake-cam`, static cameras `fake-cam-01` (`id` 41, pose 167) and
+`fake-cam-02` (`id` 42, pose 168), placed where the scenario frames were shot so the
+alert location makes sense. Set `DISTANT_API_URL`,
+`DISTANT_ALERT_API_LOGIN` and `DISTANT_ALERT_API_PASSWORD` (an admin account) in `.env`,
+then:
+
+```bash
+make run-engine-preprod     # fetches the camera token, replays the scenario in a loop
+make stop-engine            # stop sending
+```
+
+To restart, run `make run-engine-preprod` again: `make restart-engine` goes back to the
+local API.
+
+The local API is not started. The token goes to `data/credentials-preprod.json`, which is
+gitignored. `PYRO_ENGINE_VERSION=<tag>` picks another engine image, `LOOP=true` also works
+with `make run-engine`.
+
 ### Working on pyro-engine without a camera
 
 Start only the fake cameras:
@@ -202,15 +224,46 @@ make run-camera
 ```
 
 They are published on `https://localhost:8443` and `https://localhost:8444`. In your
-pyro-engine checkout, point `credentials.json` at them with the host and port as key:
+pyro-engine checkout, point `credentials.json` at them with the host and port as key
+(`127.0.0.1`, the ports are published on IPv4 only):
 
 ```json
 {
-  "localhost:8443": {"name": "croix-augas-01", "adapter": "reolink", "type": "ptz", "poses": [1, 2, 3], ...}
+  "127.0.0.1:8443": {"name": "croix-augas-01", "adapter": "reolink", "type": "ptz", "poses": [1, 2, 3], ...}
 }
 ```
 
 and use the same `CAM_USER` / `CAM_PWD` as in this repo's `.env`.
+
+### Robustness tests on a Pi
+
+`scripts/replay-robustness-tests.sh` replays the failures of
+[roadmap#16](https://github.com/pyronear/roadmap/issues/16) on a test Pi running the real
+engine stack, with the fake cameras standing in for broken ones. It runs on the Pi itself:
+
+```bash
+scp scripts/replay-robustness-tests.sh pi@<ip>:~ && ssh pi@<ip>
+./replay-robustness-tests.sh setup      # pyro-engine branch, images, fake cameras, scenarios
+./replay-robustness-tests.sh all        # every scenario below, about 90 min
+./replay-robustness-tests.sh real       # back to the real cameras
+```
+
+The Pi needs Docker, passwordless sudo and a `~/pyro-engine` checkout with its `.env` and a
+two-camera `data/credentials.json`. Point `API_URL` at preprod: the engine sends heartbeats
+and images with the real camera tokens. Do not deploy with pi-manager on the Pi during a run,
+it recreates the containers.
+
+| Scenario | Fault injected | Expected | Time |
+|---|---|---|---|
+| `camera-timeout` | camera HTTPS redirected to a listener that never answers | `Read timed out (read timeout=10)` | 2 min |
+| `api-frozen` | camera API process frozen | healthcheck restarts the API | 3 min |
+| `night-per-frame` | one camera in grayscale (infrared), then one without a fresh image (204), then both grayscale | night frames skipped, no sleep on 204, sleep when every camera is at night | 15 min |
+| `camera-silent` | both cameras redirected to the silent listener | API reboot attempt, no password in logs, budget kept after a container restart | 18 min |
+| `camera-frozen` | one fake camera holding one frame, one serving noisy variants of one view | `frozen` and `not_moving` reboots, one "budget spent" line, second reboot after the 30 min cooldown | 50 min |
+
+Each scenario prints `OK:` or `FAIL:` and exits non-zero on failure. The redirect rule and
+its listener are removed on exit. Timings are the detector's own (5 min checks, 30 min
+cooldown), so there is no fast mode.
 
 ---
 

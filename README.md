@@ -329,7 +329,7 @@ Log in at [http://localhost:8080](http://localhost:8080) as `test77` / `test`: b
 are listed as live, each at its prod location, with images and crops, and their
 cameras have a recent image. `make stop && make run` starts again from an empty DB.
 
-Add new alerts (needs prod admin creds `DISTANT_*` in `.env`, and `gh` for publishing):
+Add new alerts (needs prod admin creds `PROD_API_*` in `.env`, and `gh` for publishing):
 
 ```bash
 make fetch-alerts ALERTS="54095"      # writes data/replay_alerts/alert_54095.zip

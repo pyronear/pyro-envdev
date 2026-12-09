@@ -7,7 +7,7 @@
 release, and replay them on the local stack.
 
   fetch ALERT_ID...     download alerts to data/replay_alerts/alert_<id>.zip
-                        (needs the admin DISTANT_* credentials in .env)
+                        (needs the admin PROD_API_* credentials in .env)
   publish ALERT_ID...   upload the zips to the `replay-alerts` GitHub release (needs gh)
   list                  list the alerts available in the release
   replay ALERT_ID...    replay alerts on the local stack, one after the other
@@ -82,11 +82,11 @@ def zip_path(alert_id):
 
 
 def fetch(alert_ids):
-    api_url = os.environ["DISTANT_API_URL"].rstrip("/")
+    api_url = os.environ["PROD_API_URL"].rstrip("/")
     headers = login(
         api_url,
-        os.environ["DISTANT_ALERT_API_LOGIN"],
-        os.environ["DISTANT_ALERT_API_PASSWORD"],
+        os.environ["PROD_API_LOGIN"],
+        os.environ["PROD_API_PASSWORD"],
     )
     ALERTS_DIR.mkdir(parents=True, exist_ok=True)
     for alert_id in alert_ids:

@@ -6,7 +6,8 @@
 Logs in with DISTANT_API_URL, DISTANT_ALERT_API_LOGIN and
 DISTANT_ALERT_API_PASSWORD from .env (an admin account), checks that the camera
 `id` of each entry of the template has its `name` on that API, asks a token for
-it and writes the output file, which is gitignored. Same flow as the engine role of pi-manager-template.
+it and writes the output file, which is gitignored. Same flow as the engine role
+of pi-manager-template.
 """
 
 import json

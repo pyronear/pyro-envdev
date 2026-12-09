@@ -25,6 +25,12 @@ help:
 	@echo "  logs                Follow logs"
 	@echo "  test                Run the unit tests"
 	@echo "  e2e                 Fresh stack, then the end-to-end tests (SCENARIO=smoke-then-clear), artifacts in e2e-artifacts/"
+	@echo "  test-replay         Unit tests of the replay scripts (no stack needed)"
+	@echo "  fetch-alerts        Download prod alerts: make fetch-alerts ALERTS=54194"
+	@echo "  publish-alerts      Upload fetched alerts to the replay-alerts GitHub release"
+	@echo "  list-alerts         List the alerts available in the release"
+	@echo "  update-cameras      Set last image and ping of the alert cameras: make update-cameras [ALERTS=49767]"
+	@echo "  replay-alerts       Replay alerts locally: make replay-alerts ALERTS=\"49767 54194\" [MODE=live] [START=...]"
 
 # -------------------------------------------------------------------
 # Init
@@ -166,3 +172,27 @@ e2e:
 	docker compose ps -a > e2e-artifacts/ps.txt 2>&1; \
 	docker compose --profile front --profile engine logs --no-color > e2e-artifacts/compose.log 2>&1; \
 	exit $$rc
+
+test-replay:
+	uv run --with-requirements tests/requirements.txt pytest -q tests/test_replay_alerts.py
+
+# -------------------------------------------------------------------
+# Real alert replays (see scripts/replay_alerts.py)
+# -------------------------------------------------------------------
+
+MODE ?= demo
+
+fetch-alerts:
+	uv run scripts/replay_alerts.py fetch $(ALERTS)
+
+publish-alerts:
+	uv run scripts/replay_alerts.py publish $(ALERTS)
+
+list-alerts:
+	uv run scripts/replay_alerts.py list
+
+replay-alerts:
+	uv run scripts/replay_alerts.py replay $(ALERTS) --mode $(MODE) $(if $(START),--start $(START))
+
+update-cameras:
+	uv run scripts/update_cameras.py $(ALERTS)

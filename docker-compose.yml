@@ -2,6 +2,8 @@ services:
   pyro_api:
     container_name: api
     image: pyronear/alert-api:latest
+    # No arm64 manifest on Docker Hub (Apple Silicon runs it emulated)
+    platform: linux/amd64
     command: "sh -c 'alembic upgrade head && python app/db.py && uvicorn app.main:app --reload --host 0.0.0.0 --port 5050 --proxy-headers'"
     ports:
     - 5050:5050
@@ -65,34 +67,95 @@ services:
       interval: 10s
       timeout: 10s
       retries: 5
+  fakecam-1:
+    image: pyronear/fake-camera:latest
+    profiles:
+      - engine
+      - camera
+    environment:
+      - CAMERA=croix-augas-01
+      - SCENARIO=${SCENARIO:-smoke-then-clear}
+      - LOOP=${LOOP:-false}
+      - CAM_USER=${CAM_USER}
+      - CAM_PWD=${CAM_PWD}
+    volumes:
+      - ./data/scenarios:/scenarios:ro
+    ports:
+      - "127.0.0.1:8443:443"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://localhost/scenario', context=ssl._create_unverified_context())"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  fakecam-2:
+    image: pyronear/fake-camera:latest
+    profiles:
+      - engine
+      - camera
+    environment:
+      - CAMERA=nemours-02
+      - SCENARIO=${SCENARIO:-smoke-then-clear}
+      - LOOP=${LOOP:-false}
+      - CAM_USER=${CAM_USER}
+      - CAM_PWD=${CAM_PWD}
+    volumes:
+      - ./data/scenarios:/scenarios:ro
+    ports:
+      - "127.0.0.1:8444:443"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://localhost/scenario', context=ssl._create_unverified_context())"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   pyro_camera_api:
-    image: pyronear/pyro-camera-api:latest
+    image: pyronear/pyro-camera-api:${PYRO_ENGINE_VERSION:-latest}
     profiles:
       - engine
     environment:
+      # Pose azimuths are fetched from the platform API (a remote one with run-engine-preprod).
+      - API_URL=${ENGINE_API_URL:-http://pyro_api:5050}
       - CAM_USER=${CAM_USER}
       - CAM_PWD=${CAM_PWD}
       - MEDIAMTX_SERVER_IP=${MEDIAMTX_SERVER_IP}
+      # Fake cameras serve the same frames on every preset, which the detector reads as a stuck camera.
+      - ENABLE_STUCK_DETECTOR=false
+    # Lets MEDIAMTX_SERVER_IP=host.docker.internal reach a MediaMTX running on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/usr/src/app/data
-    network_mode: host
+      # The camera API reads this exact path: swap the file to target another API.
+      - ./data/${CREDENTIALS_FILE:-credentials.json}:/usr/src/app/data/credentials.json:ro
+    ports:
+      - "127.0.0.1:8081:8081"
+    # Health comes from the image's own HEALTHCHECK (Python, the image has no curl).
+    depends_on:
+      # Camera tokens are written to data/credentials.json by init_script and read once at startup.
+      init_script:
+        condition: service_completed_successfully
+      fakecam-1:
+        condition: service_healthy
+      fakecam-2:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
         max-size: 100m
         max-file: '5'
   engine:
-    image: pyronear/pyro-engine:latest
+    image: pyronear/pyro-engine:${PYRO_ENGINE_VERSION:-latest}
     profiles:
       - engine
     environment:
-      - API_URL=http://localhost:5050
+      - API_URL=${ENGINE_API_URL:-http://pyro_api:5050}
       - CAM_USER=${CAM_USER}
       - CAM_PWD=${CAM_PWD}
-    command: python run.py
+    command: python run.py --pyro_camera_api_url http://pyro_camera_api:8081 --creds data/${CREDENTIALS_FILE:-credentials.json}
     volumes:
       - ./data:/usr/src/app/data
-    network_mode: host
+    depends_on:
+      pyro_camera_api:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -102,6 +165,8 @@ services:
   temporal_model_api:
     container_name: temporal_model_api
     image: pyronear/temporal-model-api:latest
+    # No arm64 manifest on Docker Hub (Apple Silicon runs it emulated)
+    platform: linux/amd64
     profiles:
       - temporal
     ports:
@@ -151,6 +216,8 @@ services:
         condition: service_healthy
   frontend:
     image: pyronear/pyro-platform-react:latest
+    # Image is amd64 only (Apple Silicon runs it emulated)
+    platform: linux/amd64
     profiles:
       - front
     ports:

@@ -91,9 +91,8 @@ def fetch(alert_ids):
     ALERTS_DIR.mkdir(parents=True, exist_ok=True)
     for alert_id in alert_ids:
         alert = get(api_url, f"/api/v1/alerts/{alert_id}", headers)
-        sequences = get(
-            api_url, f"/api/v1/alerts/{alert_id}/sequences", headers, limit=100
-        )
+        # The alert lists all its sequences; /alerts/{id}/sequences caps at 100.
+        sequences = alert["sequences"]
         cameras = {}
         # Written to a temp file so a failed fetch never leaves a broken zip behind.
         tmp = zip_path(alert_id).with_suffix(".tmp")

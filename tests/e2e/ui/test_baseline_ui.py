@@ -1,5 +1,6 @@
 # ruff: noqa: E501
 """Read-only checks of what the platform shows for the alert. Nothing here acknowledges, labels or changes the alert."""
+
 from __future__ import annotations
 
 from urllib.parse import urlsplit

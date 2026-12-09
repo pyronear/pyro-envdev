@@ -188,6 +188,9 @@ make run-engine-preprod     # fetches the camera token, replays the scenario in 
 make stop-engine            # stop sending
 ```
 
+To restart, run `make run-engine-preprod` again: `make restart-engine` goes back to the
+local API.
+
 The local API is not started. The token goes to `data/credentials-preprod.json`, which is
 gitignored. `PYRO_ENGINE_VERSION=<tag>` picks another engine image, `LOOP=true` also works
 with `make run-engine`.

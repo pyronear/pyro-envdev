@@ -84,12 +84,15 @@ run-engine: fetch-scenario
 # loop as the cameras of data/credentials-preprod.template.json (org fake-cam
 # on preprod). Tokens come from DISTANT_API_URL / DISTANT_ALERT_API_LOGIN /
 # DISTANT_ALERT_API_PASSWORD in .env (an admin account). The local stack is
-# not started.
+# not started. The URL is read once, so the tokens and the engine target the
+# same API. To restart, run it again: restart-engine goes back to the local setup.
 run-engine-preprod: fetch-scenario
-	python3 scripts/preprod_credentials.py data/credentials-preprod.template.json data/credentials-preprod.json
-	LOOP=true docker compose up -d --wait fakecam-1 fakecam-2
-	ENGINE_API_URL=$$(grep '^DISTANT_API_URL=' .env | cut -d= -f2- | tr -d "'\"") \
-		CREDENTIALS_FILE=credentials-preprod.json \
+	@url=$$(grep '^DISTANT_API_URL=' .env | cut -d= -f2- | tr -d "'\""); \
+	test -n "$$url" || { echo "DISTANT_API_URL is not set in .env"; exit 1; }; \
+	set -ex; \
+	DISTANT_API_URL=$$url python3 scripts/preprod_credentials.py data/credentials-preprod.template.json data/credentials-preprod.json; \
+	LOOP=true docker compose up -d --wait fakecam-1 fakecam-2; \
+	ENGINE_API_URL=$$url CREDENTIALS_FILE=credentials-preprod.json \
 		docker compose --profile engine up -d --no-deps pyro_camera_api engine
 
 # Tools + engine (tools must be up first so the API is ready when engine starts)

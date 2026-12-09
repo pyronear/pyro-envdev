@@ -153,13 +153,15 @@ test:
 
 # Chromium for the browser tests, once per machine. CI passes E2E_INSTALL_ARGS=--with-deps.
 E2E_INSTALL_ARGS ?=
+E2E_UI_FIRST_ALERT_TIMEOUT ?= 60
 e2e-install:
 	uv run --python 3.12 --with-requirements tests/requirements.txt playwright install chromium $(E2E_INSTALL_ARGS)
 
 # End-to-end: fresh stack (data/ is a bind mount, so the init marker survives `down -v`),
 # then the API tests and the browser tests (both run, the first failing code wins). Whatever
 # fails, ps and the logs are dumped to e2e-artifacts/ and make exits with the failing step's
-# code. The stack is left up for debugging, `make stop` cleans.
+# code. The stack is left up for debugging, `make stop` cleans. The browser run waits
+# at most E2E_UI_FIRST_ALERT_TIMEOUT for the alert: the API run already waited for it.
 e2e:
 	$(MAKE) stop
 	rm -f data/.init_done
@@ -169,7 +171,7 @@ e2e:
 	docker compose --profile front --profile engine up -d --wait || rc=$$?; \
 	if [ $$rc -eq 0 ]; then \
 		uv run --python 3.12 --with-requirements tests/requirements.txt pytest tests/e2e --ignore=tests/e2e/ui --junitxml=e2e-artifacts/junit.xml -ra --tb=short || rc=$$?; \
-		uv run --python 3.12 --with-requirements tests/requirements.txt pytest tests/e2e/ui --junitxml=e2e-artifacts/junit-ui.xml -ra --tb=short --tracing retain-on-failure --screenshot only-on-failure --output e2e-artifacts/playwright || ui=$$?; \
+		E2E_FIRST_ALERT_TIMEOUT=$(E2E_UI_FIRST_ALERT_TIMEOUT) uv run --python 3.12 --with-requirements tests/requirements.txt pytest tests/e2e/ui --junitxml=e2e-artifacts/junit-ui.xml -ra --tb=short --tracing retain-on-failure --screenshot only-on-failure --output e2e-artifacts/playwright || ui=$$?; \
 		[ $$rc -ne 0 ] || rc=$$ui; \
 	fi; \
 	docker compose ps -a > e2e-artifacts/ps.txt 2>&1; \

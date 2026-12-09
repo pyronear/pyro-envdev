@@ -27,6 +27,16 @@ SHOW_CROP_BUTTON = "Show close-up"
 AUTH_TOKEN_KEY = "auth_token"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _skip_without_alert(scenario):
+    """Skip every browser test when the scenario expects no alert, so a never-smoke run does not wait for `first_alert` until it times out.
+
+    Session-scoped and autouse, so pytest sets it up before the session fixtures a test requests, `first_alert` included.
+    """
+    if scenario.expected.alerts == 0:
+        pytest.skip(f"scenario {scenario.name!r} expects no alert, nothing to show")
+
+
 @pytest.fixture(scope="session")
 def base_url():
     return PLATFORM_URL

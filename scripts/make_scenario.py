@@ -48,6 +48,8 @@ def main():
 
     frames = alert_frames(args.alert, args.out.name, args.frames) if args.alert else []
     frames += [path.read_bytes() for path in args.clear]
+    if not frames:
+        raise SystemExit("no frame to write: pass --alert and/or --clear")
     args.out.mkdir(parents=True, exist_ok=True)
     for stale in args.out.glob("*.jpg"):
         stale.unlink()

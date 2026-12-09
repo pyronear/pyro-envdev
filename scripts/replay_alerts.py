@@ -283,7 +283,9 @@ def sync_cameras(alert, args, admin):
     {prod pose id: local pose id}.
     """
     api = args.api_url
-    local_cams = {c["name"]: c for c in get(api, "/api/v1/cameras/", admin)}
+    # Untrustable cameras are listed too: missing them would recreate a duplicate name.
+    cameras = get(api, "/api/v1/cameras/", admin, include_non_trustable=True)
+    local_cams = {c["name"]: c for c in cameras}
     cams, pose_ids = {}, {}
     for prod_id, cam in alert["cameras"].items():
         name = cam["name"]
@@ -307,6 +309,16 @@ def sync_cameras(alert, args, admin):
             )
             r.raise_for_status()
             print(f"updated {name} position to prod")
+        if local["angle_of_view"] != cam["angle_of_view"]:
+            # Live replays compute the detection cones from it.
+            r = requests.patch(
+                f"{api}/api/v1/cameras/{local['id']}/angle_of_view",
+                headers=admin,
+                json={"angle_of_view": cam["angle_of_view"]},
+                timeout=30,
+            )
+            r.raise_for_status()
+            print(f"updated {name} angle of view to prod")
         cams[int(prod_id)] = local
         if "poses" in cam:  # zips fetched before poses were stored have none
             pose_ids.update(sync_poses(api, admin, local, cam["poses"]))
@@ -373,11 +385,13 @@ def setup_cameras(alert, args, admin):
             continue
         poses[stream] = pose_ids.get(s["pose_id"])
         if poses[stream] is None:
-            # Prod pose deleted since, or zip without poses: an inactive stand-in.
+            # Prod pose deleted since, or zip without poses: a stand-in, inactive
+            # in demo mode, active in live mode (the API rejects frames on inactive
+            # poses).
             payload = {
                 "camera_id": cams[s["camera_id"]]["id"],
                 "azimuth": s["camera_azimuth"],
-                "active": False,
+                "active": args.mode == "live",
             }
             r = requests.post(
                 f"{api}/api/v1/poses/", headers=admin, json=payload, timeout=30

@@ -71,16 +71,18 @@ on:
       - scripts/**
       - docker-compose.yml
       - Makefile
+      - .env.test
       - .github/workflows/e2e.yml
   schedule:
     # Nightly, well away from midnight UTC: the platform only shows the alerts that started
     # "today", so a run must not cross midnight or its alert disappears.
     - cron: '17 3 * * *'
 
-# A new run on the same ref replaces the one in progress. The e2e- prefix keeps the group
-# apart from the caller's own concurrency groups when this runs as a called workflow.
+# A new run on the same ref and scenario replaces the one in progress. The e2e- prefix keeps
+# the group apart from the caller's own concurrency groups when this runs as a called workflow,
+# and the scenario keeps two calls of one caller run (a matrix of scenarios) from cancelling each other.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scenario || 'smoke-one-camera' }}
   cancel-in-progress: true
 
 permissions:
@@ -131,15 +133,21 @@ jobs:
           make init
           docker compose --profile front --profile engine pull pyro_api frontend engine pyro_camera_api
 
+      # Downloaded once here: fetch-scenario writes the zip's checksum next to the frames, and
+      # `make e2e` then finds the frames and does not download again.
+      - name: Fetch the scenario
+        run: |
+          args=("SCENARIO=$SCENARIO")
+          [ -z "${SCENARIOS_URL:-}" ] || args+=("SCENARIOS_URL=$SCENARIOS_URL")
+          make fetch-scenario "${args[@]}"
+
       - name: Record versions.json
         run: |
           # The default scenario URL lives in the Makefile, read it from there
           default_url=$(sed -n 's/^SCENARIOS_URL ?= //p' Makefile)
           [ -n "$default_url" ] || { echo "SCENARIOS_URL default not found in Makefile" >&2; exit 1; }
           url="${SCENARIOS_URL:-$default_url}"
-          curl -fsSL "$url/$SCENARIO.zip" -o scenario.zip
-          scenario_sha=$(sha256sum scenario.zip | cut -d ' ' -f 1)
-          rm scenario.zip
+          scenario_sha=$(cat "data/scenarios/$SCENARIO.zip.sha256")
           config=$(docker compose --profile front --profile engine config --format json)
           image() { jq -r --arg s "$1" '.services[$s].image' <<< "$config"; }
           digest() { docker image inspect --format '{{index .RepoDigests 0}}' "$1"; }
@@ -177,7 +185,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-artifacts
+          # One artifact per scenario, so two calls in one caller run do not upload the same name
+          name: e2e-artifacts-${{ env.SCENARIO }}
           path: |
             e2e-artifacts/
             versions.json

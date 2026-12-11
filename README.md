@@ -107,7 +107,7 @@ jobs:
       api_image: pyronear/alert-api@sha256:<digest>
 ```
 
-Inputs are `api_image`, `platform_image`, `engine_image`, `camera_api_image`, `scenario` (default `smoke-one-camera`), `scenarios_url` and `envdev_ref`. Every run uploads `e2e-artifacts/` and `versions.json` (the image references and digests, the envdev commit and the scenario checksum) as one artifact.
+Inputs are `api_image`, `platform_image`, `engine_image`, `camera_api_image`, `scenario` (default `smoke-one-camera`), `scenarios_url` and `envdev_ref`. Every run uploads `e2e-artifacts/` and `versions.json` (the image references and digests, the envdev commit and the scenario checksum) as one artifact, `e2e-artifacts-<scenario>`.
 
 ---
 

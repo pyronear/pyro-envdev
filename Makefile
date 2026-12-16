@@ -81,11 +81,13 @@ run-backend:
 SCENARIO ?= smoke-then-clear
 export SCENARIO
 SCENARIOS_URL ?= https://github.com/pyronear/pyro-envdev/releases/download/scenarios
-# Downloads unless every camera of scenario.json already has frames.
+# Downloads unless every camera of scenario.json already has frames. A download also writes
+# the sha256 of the zip to data/scenarios/<name>.zip.sha256 (versions.json in CI reads it).
 fetch-scenario:
 	@python3 -c "import glob, json, sys; d = 'data/scenarios/$(SCENARIO)'; \
 		sys.exit(any(not glob.glob(f'{d}/{c}/**/*.jpg', recursive=True) for c in json.load(open(f'{d}/scenario.json'))['cameras']))" || \
 		(curl -fsSL $(SCENARIOS_URL)/$(SCENARIO).zip -o /tmp/$(SCENARIO).zip && \
+		python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest())" /tmp/$(SCENARIO).zip > data/scenarios/$(SCENARIO).zip.sha256 && \
 		unzip -oq /tmp/$(SCENARIO).zip -x '*/scenario.json' -d data/scenarios && rm /tmp/$(SCENARIO).zip)
 
 # Fake cameras alone, for a pyro-engine running outside compose (see README)

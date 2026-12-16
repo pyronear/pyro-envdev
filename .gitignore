@@ -9,6 +9,7 @@ data/.init_done
 data/heartbeat
 # Written by make e2e
 e2e-artifacts/
+data/scenarios/*.zip.sha256
 *.pem
 # Byte-compiled / optimized / DLL files
 __pycache__/

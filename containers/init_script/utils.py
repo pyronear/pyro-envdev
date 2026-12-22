@@ -112,12 +112,13 @@ def download_images_if_needed(base_directory: str, sample_path: str, url: str) -
         response = requests.get(url, timeout=30)
         response.raise_for_status()
 
-        # Create parent directory if it doesn't exist
-        os.makedirs(base_directory, exist_ok=True)
+        # The zip holds the images at its root, so extract into the target
+        # folder itself, not its parent
+        os.makedirs(full_path, exist_ok=True)
 
         # Extract the zip file
         zip_content = zipfile.ZipFile(io.BytesIO(response.content))
-        zip_content.extractall(base_directory)
+        zip_content.extractall(full_path)
 
         logging.info(f"Images downloaded and extracted to {full_path}")
     else:
